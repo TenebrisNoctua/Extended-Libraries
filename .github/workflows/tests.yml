@@ -106,3 +106,34 @@ jobs:
         id: udc
         if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os != 'Linux' }}
         run: python tests/run_tests.py --bin "$LUWOW_BIN" $TEST_ARGUMENTS --suite udc
+
+      # Temporary: counts the objects still alive after 200 windows were made and destroyed, to tell native windows
+      # that aren't freed from the memory measure's noise. It never fails the job.
+      - name: Diagnose UDC windows on macOS
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'macOS' && matrix.build == 'dlls' }}
+        run: |
+          project="$RUNNER_TEMP/udc-diagnostics"
+          mkdir -p "$project"
+          cp tests/diagnostics/mac-windows.luau "$project/"
+          printf 'return {\n    luau = {\n        aliases = { Luwow = "%s/types/Luwow", Noctua = "%s/types/Noctua" },\n        dlls = "%s/build/libraries"\n    }\n}\n' \
+            "$PWD" "$PWD" "$PWD" > "$project/.config.luau"
+          marker="$project/phase"
+          runscript="$PWD/$LUWOW_BIN/runscript"
+          pushd "$project" > /dev/null
+          "$runscript" mac-windows.luau .config.luau "$marker" > output.txt 2>&1 &
+          pid=$!
+          popd > /dev/null
+
+          for phase in before after; do
+            for _ in $(seq 1 240); do
+              [ -f "$marker.$phase" ] && break
+              sleep 0.5
+            done
+            echo "===== $phase the 200 windows"
+            heap "$pid" 2>&1 | grep -E "COUNT|NSWindow|NSThemeFrame|NSTitlebar|LuwowUdc|Noctua::Udc|NSImage|CGImage" || true
+            footprint "$pid" 2>&1 | grep -iE "footprint|phys" | head -5 || true
+          done
+
+          wait "$pid" || true
+          echo "===== script output"
+          cat "$project/output.txt"
