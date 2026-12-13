@@ -172,7 +172,7 @@ task.spawn(function()
 	local function privateBytes(): number?
 		os.collectGarbage("collect")
 		task.wait(0.3)
-		return os.memoryUsage().private
+		return os.releaseMemory().private
 	end
 
 	t.check("destroyed windows free their native windows", function()
