@@ -98,7 +98,11 @@ jobs:
           gh release download "$RELEASE_VERSION" --repo Luwow-Project/Release \
             --pattern "luwow-${RELEASE_VERSION}-${{ matrix.os.name }}.zip" --output release.zip
           mkdir release-bin
-          (cd release-bin && unzip -q ../release.zip)
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z x -y -orelease-bin release.zip > /dev/null
+          else
+            (cd release-bin && unzip -q ../release.zip)
+          fi
           python tests/run_tests.py --bin release-bin
 
       - name: Install
