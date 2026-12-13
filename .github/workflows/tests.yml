@@ -97,3 +97,8 @@ jobs:
         id: net
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python tests/run_tests.py --bin "$LUWOW_BIN" $TEST_ARGUMENTS --suite net
+
+      - name: UDC tests
+        id: udc
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os != 'Linux' }}
+        run: python tests/run_tests.py --bin "$LUWOW_BIN" $TEST_ARGUMENTS --suite udc

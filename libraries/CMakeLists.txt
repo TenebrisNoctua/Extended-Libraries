@@ -20,13 +20,41 @@ foreach(name IN LISTS LUWOW_LIBRARIES)
     add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/${name}/src ${name})
 endforeach()
 
-# Each library's types, scripts/<name>.luau, into this repository's types folder, the one .config.luau's Luwow
-# alias names, and into a types folder besides the libraries folder when installed
-luwow_copy_library_types(${LUWOW_LIBRARIES}
-    ROOT ${CMAKE_CURRENT_LIST_DIR}
-    DESTINATION ${CMAKE_CURRENT_LIST_DIR}/../types
-    INSTALL_COMPONENT libraries
-)
+# The namespace a library's modules are required under
+function(library_namespace name result)
+    set(src ${CMAKE_CURRENT_LIST_DIR}/${name}/src)
+    file(GLOB_RECURSE sources ${src}/*.h ${src}/*.cpp ${src}/*.mm)
+    set(alias "getModuleAlias\\(\\) const[^{;]*{[^}]*return \"([A-Za-z_][A-Za-z0-9_]*)\"")
+    set(declared "namespace ([A-Za-z_][A-Za-z0-9_]*)::[A-Za-z_][A-Za-z0-9_]* *{")
+    foreach(pattern IN ITEMS "${alias}" "${declared}")
+        foreach(source IN LISTS sources)
+            file(READ ${source} text)
+            if(text MATCHES "${pattern}")
+                set(${result} ${CMAKE_MATCH_1} PARENT_SCOPE)
+                return()
+            endif()
+        endforeach()
+    endforeach()
+    set(${result} Luwow PARENT_SCOPE)
+endfunction()
+
+# Each module's types, scripts/<module>.luau, and the library's own, scripts/<library>.luau, into types/<namespace>,
+# the folder .config.luau's alias of that name points at.
+foreach(name IN LISTS LUWOW_LIBRARIES)
+    library_namespace(${name} namespace)
+    file(READ ${CMAKE_CURRENT_LIST_DIR}/${name}/src/CMakeLists.txt build)
+    string(REGEX MATCHALL "[ \t\r\n(]NAME[ \t]+[A-Za-z0-9_]+" modules "${build}")
+    list(TRANSFORM modules REPLACE ".*NAME[ \t]+" "")
+    set(typeNames ${name} ${modules})
+    list(REMOVE_DUPLICATES typeNames)
+    foreach(typeName IN LISTS typeNames)
+        set(typeFile ${CMAKE_CURRENT_LIST_DIR}/${name}/scripts/${typeName}.luau)
+        if(EXISTS ${typeFile})
+            configure_file(${typeFile} ${CMAKE_CURRENT_LIST_DIR}/../types/${namespace}/${typeName}.luau COPYONLY)
+            install(FILES ${typeFile} DESTINATION types/${namespace} COMPONENT libraries)
+        endif()
+    endforeach()
+endforeach()
 
 # Only the static uv_a is linked into task, skip building uv.dll and libuv's tests
 set(LIBUV_BUILD_SHARED OFF CACHE BOOL "" FORCE)

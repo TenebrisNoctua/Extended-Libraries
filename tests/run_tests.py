@@ -4,6 +4,7 @@ The libraries' tests, run with a release's binary:
 
   libraries  every library loads and answers a call
   net        net.request against a local HTTP server, through each platform's client
+  udc        UDC frees what its windows and controls hold, on Windows and macOS, with windows never shown
 
 Each case prints PASS/FAIL per check and DONE <failures> at its end. A run passes when it exits with 0,
 prints DONE 0 and no FAIL.
@@ -34,7 +35,7 @@ REPO = HERE.parent
 EXE = ".exe" if os.name == "nt" else ""
 TIMEOUT = 120
 
-SUITE_TITLES = {"libraries": "Libraries", "net": "Net (net.request)"}
+SUITE_TITLES = {"libraries": "Libraries", "net": "Net (net.request)", "udc": "UDC (windows and controls)"}
 
 DLL_MESSAGES = ["could not list module directory", "Could not load module", "DLL modules are not supported"]
 
@@ -201,14 +202,17 @@ def main():
     parser.add_argument("--bin", required=True, help="folder with the release's runscript")
     parser.add_argument("--libraries", help="folder with the library DLLs (default: found under build/libraries)")
     parser.add_argument("--static", action="store_true", help="the executables have the libraries bound in")
-    parser.add_argument("--suite", choices=["all", "libraries", "net"], default="all")
+    parser.add_argument("--suite", choices=["all", "libraries", "net", "udc"], default="all")
     parser.add_argument("--verbose", action="store_true", help="print every run's output")
     args = parser.parse_args()
 
     runscript = Path(args.bin).resolve() / ("runscript" + EXE)
     if not runscript.is_file():
         sys.exit(f"{runscript} doesn't exist")
-    suites = ["libraries", "net"] if args.suite == "all" else [args.suite]
+    suites = ["libraries", "net", "udc"] if args.suite == "all" else [args.suite]
+    # UDC has no Linux implementation
+    if sys.platform.startswith("linux"):
+        suites = [suite for suite in suites if suite != "udc"]
 
     workspace = Path(tempfile.mkdtemp(prefix="luwow-libraries-"))
     try:
@@ -222,7 +226,7 @@ def main():
         project = workspace / "project"
         shutil.copytree(CASES, project / "cases")
         (project / "types").mkdir()
-        config = {"luau": {"aliases": {"Luwow": "./types"}, "dlls": libraries.as_posix()}}
+        config = {"luau": {"aliases": {"Luwow": "./types/Luwow", "Noctua": "./types/Noctua"}, "dlls": libraries.as_posix()}}
         (project / ".config.luau").write_text(f"return {to_luau(config)}\n", encoding="utf-8")
         scratch = workspace / "scratch"
         scratch.mkdir()
@@ -234,6 +238,8 @@ def main():
         if "net" in suites:
             server, url = start_server()
             runs.append(Run("net", "net", [url, scratch.as_posix(), hashlib.md5(BIG_BODY).hexdigest()]))
+        if "udc" in suites:
+            runs.append(Run("udc", "udc", [scratch.as_posix()]))
 
         for run in runs:
             execute(run, runscript, project)

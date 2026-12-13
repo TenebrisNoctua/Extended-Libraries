@@ -83,7 +83,7 @@ Extract `luwow-libraries-<version>-<os>.zip` next to the release's executables. 
 ```luau
 return {
     luau = {
-        aliases = { Luwow = "./types" },
+        aliases = { Luwow = "./types/Luwow", Noctua = "./types/Noctua" },
         dlls = "./libraries",
     },
 }
