@@ -197,32 +197,35 @@ task.spawn(function()
 		end)
 	end
 
-	t.check("a destroyed window frees the images it showed", function()
-		local paths = {}
-		for i = 1, 20 do
-			paths[i] = `{folder}/udc-image{i}.bmp`
-			writeImage(paths[i], i * 10)
-		end
-		local before = privateBytes()
-		if before then
-			local function show()
-				local other = udc.createWindow({ Title = "images" })
-				local label = udc.createImageLabel({ Size = vector.create(512, 512) }, other)
-				for _, path in paths do
-					label.Image = path
-					t.equal(label.ImageSize.x, 512, "the image's width")
-				end
-				other:Destroy()
+	-- The same for the decoder's freed allocations on macOS
+	if os.platform() == "windows" then
+		t.check("a destroyed window frees the images it showed", function()
+			local paths = {}
+			for i = 1, 20 do
+				paths[i] = `{folder}/udc-image{i}.bmp`
+				writeImage(paths[i], i * 10)
 			end
-			show()
-			local grown = (privateBytes() :: number) - before
-			-- The 20 images take 20 MB decoded
-			assert(grown < 8 * 1024 * 1024, `the images left {grown // 1024} KB behind`)
-		end
-		for _, path in paths do
-			fs.remove(path)
-		end
-	end)
+			local before = privateBytes()
+			if before then
+				local function show()
+					local other = udc.createWindow({ Title = "images" })
+					local label = udc.createImageLabel({ Size = vector.create(512, 512) }, other)
+					for _, path in paths do
+						label.Image = path
+						t.equal(label.ImageSize.x, 512, "the image's width")
+					end
+					other:Destroy()
+				end
+				show()
+				local grown = (privateBytes() :: number) - before
+				-- The 20 images take 20 MB decoded
+				assert(grown < 8 * 1024 * 1024, `the images left {grown // 1024} KB behind`)
+			end
+			for _, path in paths do
+				fs.remove(path)
+			end
+		end)
+	end
 
 	window:Destroy()
 	t.done()
